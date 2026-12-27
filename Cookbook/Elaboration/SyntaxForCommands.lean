@@ -91,8 +91,9 @@ Let's break down the specific metaprogramming functions used in the elaborator a
 - We write a `try … catch` block and place {name}`withoutErrToSorry` inside the `try` block.
 - {name}`Lean.Elab.Term.elabTerm` elaborates the user-provided proposition (i.e., `t`) into an expression.
 - Then {name}`mkFreshExprMVar` creates a fresh metavariable goal whose type is given as an expression (i.e., `tExpr`).
-- {name}`Elab.runTactic` runs the tactic {lean}`grind` on that fresh goal and returns a tuple of type {lean}`List MVarId × Term.State`. In this example, the first component is exactly the list of goals left open after {name}`grind`, while the second component is the updated state of the {name}`TermElabM` monad, which we ignore with `_`.
-- Finally, we inspect the remaining goals. If the list is empty, then `grind` managed to prove the proposition completely.
+- The tactic we run is `and_intros; any_goals grind`. First, `and_intros` splits a conjunction into separate goals. Then `any_goals grind` tries {name}`grind` on each goal and leaves open the ones it cannot prove. If {name}`grind` cannot prove any of them, the whole tactic fails and we end up in the `catch` branch. Running {name}`grind` alone would not leave any goals open, because it either proves the whole proposition or fails.
+- {name}`Elab.runTactic` runs this tactic on the fresh goal and returns a tuple of type {lean}`List MVarId × Term.State`. In this example, the first component is exactly the list of goals left open by the tactic, while the second component is the updated state of the {name}`TermElabM` monad, which we ignore with `_`.
+- Finally, we inspect the remaining goals. If the list is empty, then `grind` managed to prove the proposition completely. Otherwise, we report how many goals are left and use {name}`goalsToMessageData` to print them the way the InfoView does.
 
 If you prefer to separate the syntax declaration from the elaboration logic, Lean also lets you define the syntax first with `syntax` and then add elaboration rules with `elab_rules`.
 
