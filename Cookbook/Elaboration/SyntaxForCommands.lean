@@ -5,7 +5,7 @@ open Verso.Genre Manual Cookbook
 open Verso.Genre.Manual.InlineLean
 
 open Lean Elab Meta Tactic Command Term Parser
-open Category
+open Category hiding grind
 
 
 set_option pp.rawOnError true
@@ -46,20 +46,20 @@ elab "#helloWorld" : command => do
 ```
 Here, `logInfo s` prints the string `s` in the InfoView.
 
-# Command for checking whether a proposition is solved by simp
+# Command for checking whether a proposition is solved by grind
 
 %%%
-tag := "command-for-checking-whether-a-proposition-is-solved-by-simp"
+tag := "command-for-checking-whether-a-proposition-is-solved-by-grind"
 number := false
 %%%
 
-{index}[Command for checking whether a proposition is solved by simp]
-We define a custom command that tests whether a proposition can be solved automatically by the {name Lean.Parser.Tactic.simp}`simp` tactic. The goal is to provide a small command-line-style tool that reports whether {name Lean.Parser.Tactic.simp}`simp` can close a goal.
+{index}[Command for checking whether a proposition is solved by grind]
+We define a custom command that tests whether a proposition can be solved automatically by the {name}`grind` tactic. The goal is to provide a small command-line-style tool that reports whether {name}`grind` can close a goal.
 
-Again, we can define the command directly with `elab`. In the declaration below, Lean parses inputs of the form `#simpable? <term>` as a command, and the elaborator says how that command should behave.
+Again, we can define the command directly with `elab`. In the declaration below, Lean parses inputs of the form `#grindable? <term>` as a command, and the elaborator says how that command should behave.
 
 ```lean
-elab "#simpable?" t:term : command => do
+elab "#grindable?" t:term : command => do
     Command.liftTermElabM do
       try
         withoutErrToSorry do
@@ -67,17 +67,22 @@ elab "#simpable?" t:term : command => do
           let goal ← mkFreshExprMVar tExpr
           Term.synthesizeSyntheticMVarsNoPostponing
           let (goals,_) ← Elab.runTactic goal.mvarId!
-                                (← `(tactic|simp))
+                (← `(tactic|(and_intros; any_goals grind)))
           if goals.isEmpty then
-            logInfo m!"{t} is simpable"
+            logInfo m!"{t} is grindable"
           else
-            logInfo m!"{goals.length} goal(s) left: {goals}"
-      catch e =>
-        logInfo m!"{t} is not simpable:\n{e.toMessageData}"
+            let msg := goalsToMessageData goals
+            logInfo m!"{goals.length} goal(s) left, \
+              grind failed with goal(s):\n{msg}"
+      catch _ =>
+        logInfo m!"{t} is not grindable"
 
-#simpable? ∀ n : Nat, n + 0 = n -- simpable
-#simpable? ∃ x : Nat, x > 100 -- 1 goal(s) left
-#simpable? ∀ a b : Nat, a + b = b + a -- not simpable
+#grindable? ∀ n : Nat, n + 0 = n -- grindable
+-- 2 goal(s) left, grind failed with goal(s):
+-- ∃ x, x > 100 and ∃ x, x < 100
+#grindable? (∀ n : Nat, n + 0 = n) ∧ (∃ x : Nat, x > 100)
+  ∧ (∃ x : Nat, x < 100)
+#grindable? (∃ x : Nat, x > 100) -- not grindable
 ```
 
 Let's break down the specific metaprogramming functions used in the elaborator above:
@@ -86,16 +91,16 @@ Let's break down the specific metaprogramming functions used in the elaborator a
 - We write a `try … catch` block and place {name}`withoutErrToSorry` inside the `try` block.
 - {name}`Lean.Elab.Term.elabTerm` elaborates the user-provided proposition (i.e., `t`) into an expression.
 - Then {name}`mkFreshExprMVar` creates a fresh metavariable goal whose type is given as an expression (i.e., `tExpr`).
-- {name}`Elab.runTactic` runs the tactic {name Lean.Parser.Tactic.simp}`simp` on that fresh goal and returns a tuple of type {lean}`List MVarId × Term.State`. In this example, the first component is exactly the list of goals left open after {name Lean.Parser.Tactic.simp}`simp`, while the second component is the updated state of the {name}`TermElabM` monad, which we ignore with `_`.
-- Finally, we inspect the remaining goals. If the list is empty, then `simp` managed to prove the proposition completely.
+- {name}`Elab.runTactic` runs the tactic {lean}`grind` on that fresh goal and returns a tuple of type {lean}`List MVarId × Term.State`. In this example, the first component is exactly the list of goals left open after {name}`grind`, while the second component is the updated state of the {name}`TermElabM` monad, which we ignore with `_`.
+- Finally, we inspect the remaining goals. If the list is empty, then `grind` managed to prove the proposition completely.
 
 If you prefer to separate the syntax declaration from the elaboration logic, Lean also lets you define the syntax first with `syntax` and then add elaboration rules with `elab_rules`.
 
 ```lean
-syntax "#simpable'?" term : command
+syntax "#grindable'?" term : command
 
 elab_rules : command
-|`(command| #simpable'? $t:term ) => do
+|`(command| #grindable'? $t:term ) => do
     Command.liftTermElabM do
       try
         withoutErrToSorry do
@@ -103,13 +108,15 @@ elab_rules : command
           let goal ← mkFreshExprMVar tExpr
           Term.synthesizeSyntheticMVarsNoPostponing
           let (goals,_) ← Elab.runTactic goal.mvarId!
-                                (← `(tactic|simp))
+                (← `(tactic|(and_intros; any_goals grind)))
           if goals.isEmpty then
-            logInfo m!"{t} is simpable"
+            logInfo m!"{t} is grindable"
           else
-            logInfo m!"{goals.length} goal(s) left: {goals}"
-      catch e =>
-        logInfo m!"{t} is not simpable:\n{e.toMessageData}"
+            let msg := goalsToMessageData goals
+            logInfo m!"{goals.length} goal(s) left, \
+              grind failed with goal(s):\n{msg}"
+      catch _ =>
+        logInfo m!"{t} is not grindable"
 
 ```
 
