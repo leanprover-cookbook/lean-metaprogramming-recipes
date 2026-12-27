@@ -90,4 +90,6 @@ def runParser (args : List String) : IO Unit := do
   IO.println s!"Configuration: {repr cfg}"
 ```
 
+If `-o` is given more than once, the last one wins: `-o a -o b` sets `outputFile` to `some "b"`. This is a common convention among command-line tools, since it lets later arguments override earlier defaults.
+
 For a better and more robust tool, refer [Lean4-cli](https://github.com/leanprover/lean4-cli) for a more comprehensive command-line parsing library.
